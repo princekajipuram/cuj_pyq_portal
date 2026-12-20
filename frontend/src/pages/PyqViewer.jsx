@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api.js';
+import LoadError from '../components/common/LoadError.jsx';
+import SemanticSearch from '../features/semantic/SemanticSearch.jsx';
+import { viewerQuestions } from '../features/semantic/transcribedQuestions.mjs';
 import { AuthContext } from '../context/AuthContext.jsx';
 import { ViewerSkeleton } from '../components/common/Skeleton.jsx';
 import {
@@ -16,6 +19,17 @@ import {
   X,
   Trash2
 } from 'lucide-react';
+
+function safePdfUrl(value) {
+  try {
+    if (typeof value !== 'string' || !value) return null;
+    const url = new URL(value, window.location.origin);
+    if (url.protocol === 'https:' || url.origin === window.location.origin) return url.href;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export const PyqViewer = () => {
   const { paperId } = useParams();
@@ -48,6 +62,8 @@ export const PyqViewer = () => {
   const [paper, setPaper] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [paperError, setPaperError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [isSaved, setIsSaved] = useState(false);
 
   // Tabs on the right-hand panel
@@ -65,30 +81,29 @@ export const PyqViewer = () => {
   useEffect(() => {
     if (!paperId) return;
 
-    const fetchPaperDetails = async () => {
-      try {
-        setLoading(true);
-        // 1. Fetch paper details
-        const res = await api.get(`/papers/${paperId}`);
-        setPaper(res.data?.data?.paper);
-        setQuestions(res.data?.data?.questions || []);
-
-        // 2. If user is logged in, check if paper is bookmarked/saved
-        if (user) {
-          const sRes = await api.get('/saved');
-          const savedPapers = sRes.data?.data || [];
-          const matched = savedPapers.some(p => p._id === paperId);
-          setIsSaved(matched);
-        }
-      } catch (err) {
-        console.error('Failed to load paper details', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPaperDetails();
-  }, [paperId, user]);
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    setLoading(true);
+    setPaperError(false);
+    setIsSaved(false);
+    api.get(`/papers/${paperId}`, options).then(res => {
+      if (controller.signal.aborted) return;
+      setPaper(res.data?.data?.paper);
+      setQuestions(res.data?.data?.questions || []);
+    }).catch(err => {
+      if (controller.signal.aborted) return;
+      setPaper(null);
+      setPaperError(err.response?.status !== 404);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    if (user) {
+      api.get('/saved', options).then(res => {
+        if (!controller.signal.aborted) setIsSaved((res.data?.data || []).some(p => p._id === paperId));
+      }).catch(() => {});
+    }
+    return () => controller.abort();
+  }, [paperId, user, attempt]);
 
   const handleToggleBookmark = async () => {
     if (!user) {
@@ -154,6 +169,8 @@ export const PyqViewer = () => {
     return <ViewerSkeleton />;
   }
 
+  if (paperError) return <LoadError resource="the paper" onRetry={() => setAttempt(value => value + 1)} />;
+
   if (!paper) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center space-y-4 max-w-md mx-auto text-center px-4">
@@ -169,12 +186,8 @@ export const PyqViewer = () => {
     );
   }
 
-  // Safety filter for verifying PDF URL validity
-  const isValidPdf = (url) => {
-    return typeof url === 'string' && url.includes('http');
-  };
-
-  const embedUrl = paper.pdfUrl;
+  const embedUrl = safePdfUrl(paper.pdfUrl);
+  const { questions: visibleQuestions, transcribed } = viewerQuestions(paper._id, questions);
 
   return (
     <div className="space-y-6 py-4 px-2 sm:px-4 max-w-[1600px] mx-auto">
@@ -220,7 +233,7 @@ export const PyqViewer = () => {
           </button>
 
           <a
-            href={paper.pdfUrl}
+            href={embedUrl || undefined}
             target="_blank"
             rel="noopener noreferrer"
             download
@@ -255,7 +268,7 @@ export const PyqViewer = () => {
             <span className="text-[10px] text-slate-400">PDF Reader mode</span>
           </div>
           <div className="flex-1 min-h-[500px] lg:min-h-0 relative bg-slate-100 dark:bg-slate-950 rounded-2xl overflow-hidden mt-2">
-            {isValidPdf(embedUrl) ? (
+            {embedUrl ? (
               <iframe
                 src={`${embedUrl}#view=FitH`}
                 title={`${paper.subject?.name} PDF`}
@@ -302,17 +315,21 @@ export const PyqViewer = () => {
           </div>
 
           {/* Structured Questions View */}
+          {activeRightTab === 'structured' && transcribed && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">Selected questions transcribed from this scan. See the PDF for the complete paper.</p>
+          )}
+          {activeRightTab === 'structured' && <SemanticSearch key={paperId} questions={visibleQuestions} />}
           {activeRightTab === 'structured' && (
             <div className="flex-1 overflow-y-auto space-y-3 mt-4 pr-1 scrollbar-none max-h-[600px]">
-              {questions.length === 0 ? (
+              {visibleQuestions.length === 0 ? (
                 <div className="text-center py-16 space-y-3">
                   <Sparkles className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto" />
                   <p className="text-sm text-slate-500 dark:text-slate-400">
-                    No structured questions found. Click the "Raw Text OCR" tab to read the raw extracted text.
+                    No searchable questions are available yet. You can still open or download the PDF.
                   </p>
                 </div>
               ) : (
-                questions.map((q) => (
+                visibleQuestions.map((q) => (
                   <div
                     key={q._id}
                     className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-900 rounded-xl space-y-2 relative group hover:border-indigo-500/20"

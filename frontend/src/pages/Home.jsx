@@ -1,26 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import api from '../services/api.js';
 import { Search, GraduationCap, Cpu, ShieldAlert, Binary, Rocket, HelpCircle } from 'lucide-react';
 
 export const Home = () => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [stats, setStats] = useState({ departments: 2, branches: 5, papers: 1, questions: 10 });
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const fetchQuickStats = async () => {
-      try {
-        // Fetch statistics from public endpoints or mock if backend is down/seeding
-        const res = await api.get('/papers');
-        const papersCount = res.data?.data?.length || 1;
-        setStats(prev => ({ ...prev, papers: papersCount }));
-      } catch (err) {
-        console.warn('Could not load statistics, using defaults.');
-      }
-    };
-    fetchQuickStats();
-  }, []);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -52,7 +36,7 @@ export const Home = () => {
             <span className="bg-gradient-to-r from-indigo-400 via-purple-300 to-teal-300 bg-clip-text text-transparent">Previous Year Papers</span>
           </h1>
           <p className="text-base sm:text-lg text-slate-300 max-w-xl mx-auto font-medium">
-            Search, study, download, and browse previous years question papers department-wise, complete with OCR text questions extraction.
+            Browse the sample catalog, read previous question papers, and search extracted questions by meaning.
           </p>
 
           {/* Search Box */}
@@ -76,28 +60,6 @@ export const Home = () => {
               </button>
             </div>
           </form>
-        </div>
-      </section>
-
-      {/* Numerical Metrics Section */}
-      <section className="max-w-7xl mx-auto px-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 bg-white dark:bg-slate-900/60 p-8 rounded-3xl border border-slate-200/50 dark:border-slate-900 shadow-sm backdrop-blur-md">
-          <div className="text-center space-y-1">
-            <p className="text-3xl sm:text-4xl font-extrabold text-indigo-600 dark:text-indigo-400">{stats.departments}</p>
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Schools/Depts</p>
-          </div>
-          <div className="text-center space-y-1 border-l border-slate-200 dark:border-slate-800">
-            <p className="text-3xl sm:text-4xl font-extrabold text-indigo-600 dark:text-indigo-400">{stats.branches}</p>
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Branches</p>
-          </div>
-          <div className="text-center space-y-1 border-l border-slate-200 dark:border-slate-800">
-            <p className="text-3xl sm:text-4xl font-extrabold text-indigo-600 dark:text-indigo-400">{stats.papers}</p>
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Total papers</p>
-          </div>
-          <div className="text-center space-y-1 border-l border-slate-200 dark:border-slate-800">
-            <p className="text-3xl sm:text-4xl font-extrabold text-indigo-600 dark:text-indigo-400">{stats.questions}</p>
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Extracted questions</p>
-          </div>
         </div>
       </section>
 
@@ -133,7 +95,7 @@ export const Home = () => {
                   <p className="text-xs font-semibold text-indigo-500 tracking-wider">{branch.code} Department</p>
                 </div>
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center mt-4">
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-semibold">Multiple Papers</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 font-semibold">Browse papers</span>
                   <Link
                     to={`/departments`}
                     className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"

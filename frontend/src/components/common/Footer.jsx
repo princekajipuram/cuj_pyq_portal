@@ -11,13 +11,13 @@ export const Footer = () => {
             <span>Central University of Jammu PYQs</span>
           </div>
           <div className="flex items-center gap-6 text-sm text-slate-500 dark:text-slate-400">
-            <span>Official PYQ Repository</span>
+            <span>University Project Prototype</span>
             <span className="hidden sm:inline">|</span>
             <span>Student & Faculty Portal</span>
           </div>
         </div>
         <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-900 text-center text-xs text-slate-400 dark:text-slate-600">
-          &copy; {new Date().getFullYear()} Central University of Jammu. All rights reserved. Managed with Cloudinary & MongoDB.
+          CUJ student project · Not a complete university archive.
         </div>
       </div>
     </footer>

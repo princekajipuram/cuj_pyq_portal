@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api.js';
-import { CardSkeleton, ListSkeleton } from '../components/common/Skeleton.jsx';
+import LoadError from '../components/common/LoadError.jsx';
+import { ListSkeleton } from '../components/common/Skeleton.jsx';
 import { GraduationCap, ArrowRight, Library, Search, BookOpen } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext.jsx';
 import { useContext } from 'react';
@@ -14,52 +15,41 @@ export const Departments = () => {
   const [searchParams] = useSearchParams();
   const searchQuery = searchParams.get('search');
   const [searchResults, setSearchResults] = useState([]);
-  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
     const fetchCatalog = async () => {
+      setLoading(true);
+      setError(false);
       try {
-        setLoading(true);
-        // If there is a search query in the URL, fetch matching subjects
         if (searchQuery) {
-          setSearching(true);
-          const res = await api.get(`/papers?search=${encodeURIComponent(searchQuery)}`);
-          setSearchResults(res.data?.data || []);
-          setLoading(false);
+          const res = await api.get('/papers', { ...options, params: { search: searchQuery } });
+          if (!controller.signal.aborted) setSearchResults(res.data?.data || []);
           return;
         }
-
-        setSearching(false);
-        const res = await api.get('/academic/departments');
+        const res = await api.get('/academic/departments', options);
         const deptData = res.data?.data || [];
-        setDepartments(deptData);
-
-        // Fetch branches for each department in parallel
-        const branchPromises = deptData.map(async (dept) => {
-          try {
-            const bRes = await api.get(`/academic/departments/${dept._id}/branches`);
-            return { deptId: dept._id, data: bRes.data?.data || [] };
-          } catch (e) {
-            return { deptId: dept._id, data: [] };
-          }
-        });
-
-        const branchResults = await Promise.all(branchPromises);
-        const branchMap = {};
-        branchResults.forEach((item) => {
-          branchMap[item.deptId] = item.data;
-        });
-
-        setBranches(branchMap);
-      } catch (err) {
-        console.error('Failed to load academic catalog', err);
+        const branchResults = await Promise.all(deptData.map(async (dept) => {
+          const res = await api.get(`/academic/departments/${dept._id}/branches`, options);
+          return [dept._id, res.data?.data || []];
+        }));
+        if (!controller.signal.aborted) {
+          setDepartments(deptData);
+          setBranches(Object.fromEntries(branchResults));
+        }
+      } catch {
+        if (!controller.signal.aborted) setError(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchCatalog();
-  }, [searchQuery]);
+    return () => controller.abort();
+  }, [searchQuery, attempt]);
 
   if (loading) {
     return (
@@ -73,8 +63,9 @@ export const Departments = () => {
     );
   }
 
-  // Render Search Results Screen if querying
-  if (searching) {
+  if (error) return <LoadError resource={searchQuery ? 'search results' : 'the catalog'} onRetry={() => setAttempt(value => value + 1)} />;
+
+  if (searchQuery) {
     return (
       <div className="space-y-8 py-8 max-w-7xl mx-auto px-4">
         <div className="space-y-2">
@@ -116,10 +107,10 @@ export const Departments = () => {
                     <span className="text-xs text-slate-400 dark:text-slate-550 font-semibold">{paper.examType}</span>
                   </div>
                   <h4 className="text-lg font-bold text-slate-850 dark:text-white leading-snug">
-                    {paper.subject.name}
+                    {paper.subject?.name || 'Question paper'}
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                    Code: {paper.subject.code} | {paper.subject.branch.code}
+                    Code: {paper.subject?.code || '—'} | {paper.subject?.branch?.code || '—'}
                   </p>
                 </div>
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center mt-4">
@@ -156,13 +147,10 @@ export const Departments = () => {
       {departments.length === 0 ? (
         <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-850 rounded-3xl p-8">
           <Library className="w-16 h-16 text-slate-300 dark:text-slate-700 mx-auto mb-4" />
-          <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-2">No Departments Seeded</h3>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-2">No Departments Available</h3>
           <p className="text-sm text-slate-500 dark:text-slate-450 max-w-md mx-auto mb-6">
-            The database appears to be empty. Please run the seeding script to populate departments and branches!
+            Departments haven’t been added to this catalog yet.
           </p>
-          <span className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
-            npm run seed
-          </span>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

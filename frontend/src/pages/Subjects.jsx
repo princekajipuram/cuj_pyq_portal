@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
+import LoadError from '../components/common/LoadError.jsx';
 import api from '../services/api.js';
 import { CardSkeleton } from '../components/common/Skeleton.jsx';
 import { BookOpen, Calendar, ArrowRight, Bookmark } from 'lucide-react';
@@ -13,45 +14,48 @@ export const Subjects = () => {
   const [selectedSemester, setSelectedSemester] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  // 1. Fetch semesters
   useEffect(() => {
-    const fetchSemesters = async () => {
-      try {
-        const res = await api.get('/academic/semesters');
-        const semData = res.data?.data || [];
-        setSemesters(semData);
-        // Default select 3rd semester or 1st if empty
-        if (semData.length > 0) {
-          // If BTech, 3rd semester is a great default, otherwise 1st
-          const defaultSem = semData.find(s => s.number === 3) || semData[0];
-          setSelectedSemester(defaultSem._id);
-        }
-      } catch (err) {
-        console.error('Failed to load semesters list', err);
-      }
-    };
-    fetchSemesters();
-  }, []);
-
-  // 2. Fetch subjects for selected branch & semester
-  useEffect(() => {
-    if (!branchId || !selectedSemester) return;
-
-    const fetchSubjects = async () => {
-      try {
-        setLoading(true);
-        const res = await api.get(`/academic/branches/${branchId}/subjects?semesterId=${selectedSemester}`);
-        setSubjects(res.data?.data || []);
-      } catch (err) {
-        console.error('Failed to load subjects', err);
-      } finally {
+    const controller = new AbortController();
+    api.get('/academic/semesters', { signal: controller.signal }).then(res => {
+      if (controller.signal.aborted) return;
+      const available = res.data?.data || [];
+      setSemesters(available);
+      setSelectedSemester(current => available.some(s => s._id === current) ? current :
+        (available.find(s => s.number === 3) || available[0])?._id || null);
+      if (!available.length) setLoading(false);
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setError(true);
         setLoading(false);
       }
-    };
+    });
+    return () => controller.abort();
+  }, [attempt]);
 
-    fetchSubjects();
-  }, [branchId, selectedSemester]);
+  useEffect(() => {
+    if (!branchId || !selectedSemester) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(false);
+    api.get(`/academic/branches/${branchId}/subjects`, { signal: controller.signal, params: { semesterId: selectedSemester } })
+      .then(res => {
+        if (!controller.signal.aborted) setSubjects(res.data?.data || []);
+      }).catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      }).finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [branchId, selectedSemester, attempt]);
+
+  if (error) return <LoadError resource="the subjects" onRetry={() => {
+    setError(false);
+    setLoading(true);
+    setAttempt(value => value + 1);
+  }} />;
 
   return (
     <div className="space-y-8 py-8 max-w-7xl mx-auto px-4">

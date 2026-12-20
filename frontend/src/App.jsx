@@ -21,6 +21,7 @@ import Departments from './pages/Departments.jsx';
 import Subjects from './pages/Subjects.jsx';
 import SubjectDetails from './pages/SubjectDetails.jsx';
 import PyqViewer from './pages/PyqViewer.jsx';
+import SemanticDemo from './pages/SemanticDemo.jsx';
 import NotFound from './pages/NotFound.jsx';
 
 // Protected Pages
@@ -63,6 +64,9 @@ function App() {
               element={
                 <div className="flex flex-col min-h-screen">
                   <Navbar />
+                  {import.meta.env.VITE_VIVA_DEMO === '1' && (
+                    <p className="bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-950">Offline viva demo · Sample practice paper · Read-only</p>
+                  )}
                   <main className="flex-grow">
                     <Routes>
                       {/* Public Paths */}
@@ -73,6 +77,7 @@ function App() {
                       <Route path="/subjects/:branchId" element={<Subjects />} />
                       <Route path="/subject-details/:subjectId" element={<SubjectDetails />} />
                       <Route path="/viewer/:paperId" element={<PyqViewer />} />
+                      <Route path="/semantic-demo" element={<SemanticDemo />} />
 
                       {/* Student Protected Paths */}
                       <Route
